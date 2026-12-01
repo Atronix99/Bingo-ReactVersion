@@ -119,6 +119,8 @@ const App = () => {
           name: item.name.replace(/_/g, ' '),
           image: item.image,
           weight: item.difficulty,
+          quality: item.quality ?? item.difficulty,
+          description: item.description ?? '',
         }));
       } catch (error) {
         console.error('Nie udało się wczytać przedmiotów z baza.json:', error);

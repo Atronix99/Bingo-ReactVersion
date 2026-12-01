@@ -1,11 +1,28 @@
 import { useEffect, useState } from 'react';
 import { BOARD_SIZE } from '../utils/boardGenerator';
 
-const BingoBoard = ({boardRef, items, completedIndices, winIndices, onToggleCell, boardKey}) => {
+const QUALITY_COLORS = {
+  1: '#55FF55',
+  2: '#5078ff',
+  3: '#FAA61A',
+};
+
+const getQualityColor = (quality) => QUALITY_COLORS[quality] || '#7289DA';
+
+const BingoBoard = ({
+  boardRef,
+  items,
+  completedIndices,
+  winIndices,
+  onToggleCell,
+  boardKey,
+}) => {
   const [animatedIndices, setAnimatedIndices] = useState(new Set());
   const [tooltip, setTooltip] = useState({
     visible: false,
-    text: '',
+    name: '',
+    quality: null,
+    description: '',
     left: 'auto',
     right: 'auto',
     top: 0,
@@ -26,26 +43,17 @@ const BingoBoard = ({boardRef, items, completedIndices, winIndices, onToggleCell
   }, [items, boardKey]);
 
   const handleMouseMove = (e, item, index) => {
-    const columnIndex = index % BOARD_SIZE;
-    const isLastColumn = columnIndex === BOARD_SIZE - 1;
+    const isLastColumn = index % BOARD_SIZE === BOARD_SIZE - 1 && window.innerWidth < 600;
 
-    if (isLastColumn && window.innerWidth < 600) {
-      setTooltip({
-        visible: true,
-        text: item.name,
-        right: `${window.innerWidth - e.clientX + 15}px`,
-        left: 'auto',
-        top: `${e.clientY + 10}px`,
-      });
-    } else {
-      setTooltip({
-        visible: true,
-        text: item.name,
-        left: `${e.clientX + 10}px`,
-        right: 'auto',
-        top: `${e.clientY + 10}px`,
-      });
-    }
+    setTooltip({
+      visible: true,
+      name: item.name,
+      quality: item.quality ?? item.weight ?? null,
+      description: item.description ? String(item.description).trim() : '',
+      left: isLastColumn ? 'auto' : `${e.clientX + 10}px`,
+      right: isLastColumn ? `${window.innerWidth - e.clientX + 15}px` : 'auto',
+      top: `${e.clientY + 10}px`,
+    });
   };
 
   const handleMouseLeave = () => {
@@ -56,22 +64,21 @@ const BingoBoard = ({boardRef, items, completedIndices, winIndices, onToggleCell
     <div id="bingo-board-wrapper" className="mx-auto mt-2 pb-1">
       <div ref={boardRef} id="bingo-board" key={boardKey}>
         {items.map((item, idx) => {
-          const isCompleted = completedIndices.has(idx);
-          const isWin = winIndices.has(idx);
-          const isAnimated = animatedIndices.has(idx);
+          const qualityValue = item.quality ?? item.weight;
 
           return (
             <div
               key={`${boardKey}-${idx}`}
               data-alt={item.name}
+              style={{ '--quality-color': getQualityColor(qualityValue) }}
               onClick={() => onToggleCell(idx)}
               onMouseMove={(e) => handleMouseMove(e, item, idx)}
               onMouseLeave={handleMouseLeave}
               className={[
                 'item-cell',
-                isAnimated ? 'animate-in' : '',
-                isCompleted ? 'completed' : '',
-                isWin ? 'win-line' : '',
+                animatedIndices.has(idx) ? 'animate-in' : '',
+                completedIndices.has(idx) ? 'completed' : '',
+                winIndices.has(idx) ? 'win-line' : '',
               ]
                 .filter(Boolean)
                 .join(' ')}
@@ -96,11 +103,19 @@ const BingoBoard = ({boardRef, items, completedIndices, winIndices, onToggleCell
             top: tooltip.top,
           }}
         >
-          {tooltip.text}
+          <div style={{ color: getQualityColor(tooltip.quality), fontWeight: 700 }}>
+            {tooltip.quality != null ? `${tooltip.quality}: ` : ''}
+            {tooltip.name}
+          </div>
+          {tooltip.description && (
+            <div style={{ fontSize: '12px', color: '#DCDDDE', marginTop: '2px' }}>
+              {tooltip.description}
+            </div>
+          )}
         </div>
       )}
     </div>
   );
-}
+};
 
 export default BingoBoard;

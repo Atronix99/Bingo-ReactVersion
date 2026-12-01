@@ -133,15 +133,14 @@ const buildBoardItems = (allItems, selectedMode = 'normal', fixedItems = null) =
     return { error: null, items: board.flat() };
   }
 
-  // Tryb normalny
   const required3 = BOARD_SIZE;
   const required2 = 15;
   const required1 = BOARD_SIZE * BOARD_SIZE - required3 - required2;
 
   const itemsByWeight = {
-    1: allItems.filter((item) => item.weight === 1),
-    2: allItems.filter((item) => item.weight === 2),
-    3: allItems.filter((item) => item.weight === 3),
+    1: shuffle(allItems.filter((item) => item.weight === 1)),
+    2: shuffle(allItems.filter((item) => item.weight === 2)),
+    3: shuffle(allItems.filter((item) => item.weight === 3)),
   };
 
   if (itemsByWeight[3].length < required3) {
@@ -151,104 +150,120 @@ const buildBoardItems = (allItems, selectedMode = 'normal', fixedItems = null) =
     };
   }
 
-  const totalItems = BOARD_SIZE * BOARD_SIZE;
-  const usedIndices = { 1: [], 2: [], 3: [] };
-  const board = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null));
-
-  const getAvailableItems = (weight, count) => {
-    const available = itemsByWeight[weight].filter((_, index) => !usedIndices[weight].includes(index));
-    return shuffle(available).slice(0, count);
-  };
-
-  const pool3 = getAvailableItems(3, required3);
-  const colIndices = shuffle(Array.from({ length: BOARD_SIZE }, (_, i) => i));
-
-  for (let r = 0; r < BOARD_SIZE; r++) {
-    const c = colIndices[r];
-    const item = pool3[r];
-    board[r][c] = item;
-    usedIndices[3].push(itemsByWeight[3].findIndex((i) => i.name === item.name));
+  if (itemsByWeight[1].length < required1 || itemsByWeight[2].length < required2) {
+    return {
+      error: 'Błąd: Za mało przedmiotów difficulty 1 lub 2 dla trybu normalnego.',
+      items: null,
+    };
   }
-
-  const rowCount = { 1: Array(BOARD_SIZE).fill(0), 2: Array(BOARD_SIZE).fill(0) };
-  const colCount = { 1: Array(BOARD_SIZE).fill(0), 2: Array(BOARD_SIZE).fill(0) };
 
   const MIN_WEIGHT_1 = 2;
   const MAX_WEIGHT_1 = 3;
   const MIN_WEIGHT_2 = 2;
   const MAX_WEIGHT_2 = 3;
 
+  const weightGrid = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null));
+  const colIndices = shuffle(Array.from({ length: BOARD_SIZE }, (_, i) => i));
+
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    weightGrid[r][colIndices[r]] = 3;
+  }
+
+  const rowCount = { 1: Array(BOARD_SIZE).fill(0), 2: Array(BOARD_SIZE).fill(0) };
+  const colCount = { 1: Array(BOARD_SIZE).fill(0), 2: Array(BOARD_SIZE).fill(0) };
+
+  const emptyCells = [];
   for (let r = 0; r < BOARD_SIZE; r++) {
     for (let c = 0; c < BOARD_SIZE; c++) {
-      if (board[r][c] !== null) continue;
-
-      const flatBoard = board.flat();
-      const current2 = flatBoard.filter((i) => i && i.weight === 2).length;
-      const current1 = flatBoard.filter((i) => i && i.weight === 1).length;
-      const remainingCells = totalItems - flatBoard.filter((i) => i !== null).length;
-
-      const needed2 = required2 - current2;
-      const needed1 = required1 - current1;
-
-      let selectedWeight;
-
-      const mustBe2Global = needed2 > 0 && needed2 === remainingCells;
-      const mustBe2Row = rowCount[2][r] < MIN_WEIGHT_2 && rowCount[1][r] === MAX_WEIGHT_1;
-      const mustBe2Col = colCount[2][c] < MIN_WEIGHT_2 && colCount[1][c] === MAX_WEIGHT_1;
-
-      const mustBe1Global = needed1 > 0 && needed1 === remainingCells;
-      const mustBe1Row = rowCount[1][r] < MIN_WEIGHT_1 && rowCount[2][r] === MAX_WEIGHT_2;
-      const mustBe1Col = colCount[1][c] < MIN_WEIGHT_1 && colCount[2][c] === MAX_WEIGHT_2;
-
-      if (mustBe2Global || mustBe2Row || mustBe2Col) {
-        selectedWeight = 2;
-      } else if (mustBe1Global || mustBe1Row || mustBe1Col) {
-        selectedWeight = 1;
-      } else {
-        const canBe2 = rowCount[2][r] < MAX_WEIGHT_2 && colCount[2][c] < MAX_WEIGHT_2 && needed2 > 0;
-        const canBe1 = rowCount[1][r] < MAX_WEIGHT_1 && colCount[1][c] < MAX_WEIGHT_1 && needed1 > 0;
-
-        if (canBe2 && canBe1) {
-          selectedWeight = Math.random() < 0.7 ? 2 : 1;
-        } else if (canBe2) {
-          selectedWeight = 2;
-        } else if (canBe1) {
-          selectedWeight = 1;
-        } else {
-          return {
-            error: 'Błąd: Niespełnione warunki alokacji 1/2. Zresetuj planszę.',
-            items: null,
-          };
-        }
+      if (weightGrid[r][c] === null) {
+        emptyCells.push([r, c]);
       }
-
-      let pool = getAvailableItems(selectedWeight, 1);
-      if (pool.length === 0) {
-        const otherWeight = selectedWeight === 1 ? 2 : 1;
-        const otherPool = getAvailableItems(otherWeight, 1);
-        if (otherPool.length > 0) {
-          selectedWeight = otherWeight;
-          pool = otherPool;
-        } else {
-          return {
-            error: 'Błąd: Wyczerpano dostępne przedmioty! Zresetuj planszę.',
-            items: null,
-          };
-        }
-      }
-
-      const item = pool[0];
-      board[r][c] = item;
-      rowCount[selectedWeight][r]++;
-      colCount[selectedWeight][c]++;
-      usedIndices[selectedWeight].push(
-        itemsByWeight[selectedWeight].findIndex((i) => i.name === item.name)
-      );
     }
   }
 
-  return { error: null, items: board.flat() };
-}
+  const canPlaceWeight = (w, r, c, used1, used2) => {
+    const maxW = w === 1 ? MAX_WEIGHT_1 : MAX_WEIGHT_2;
+    const minW = w === 1 ? MIN_WEIGHT_1 : MIN_WEIGHT_2;
+    const reqW = w === 1 ? required1 : required2;
+    const usedW = w === 1 ? used1 : used2;
+
+    if (usedW >= reqW) return false;
+    if (rowCount[w][r] >= maxW || colCount[w][c] >= maxW) return false;
+
+    const remainingInRow = Array.from({ length: BOARD_SIZE }, (_, col) =>
+      col !== c && weightGrid[r][col] === null ? 1 : 0
+    ).reduce((a, b) => a + b, 1);
+
+    const remainingInCol = Array.from({ length: BOARD_SIZE }, (_, row) =>
+      row !== r && weightGrid[row][c] === null ? 1 : 0
+    ).reduce((a, b) => a + b, 1);
+
+    const nextRowW = rowCount[w][r] + 1;
+    const nextColW = colCount[w][c] + 1;
+    const remRowAfter = remainingInRow - 1;
+    const remColAfter = remainingInCol - 1;
+
+    if (nextRowW + remRowAfter < minW || nextColW + remColAfter < minW) {
+      return false;
+    }
+
+    return true;
+  };
+
+  const solveWeights = (idx, used1, used2) => {
+    if (idx === emptyCells.length) {
+      return used1 === required1 && used2 === required2;
+    }
+
+    const [r, c] = emptyCells[idx];
+    const candidates = Math.random() < 0.5 ? [1, 2] : [2, 1];
+
+    for (const w of candidates) {
+      if (!canPlaceWeight(w, r, c, used1, used2)) continue;
+
+      weightGrid[r][c] = w;
+      rowCount[w][r]++;
+      colCount[w][c]++;
+
+      const nextUsed1 = used1 + (w === 1 ? 1 : 0);
+      const nextUsed2 = used2 + (w === 2 ? 1 : 0);
+
+      if (solveWeights(idx + 1, nextUsed1, nextUsed2)) {
+        return true;
+      }
+
+      weightGrid[r][c] = null;
+      rowCount[w][r]--;
+      colCount[w][c]--;
+    }
+
+    return false;
+  };
+
+  if (!solveWeights(0, 0, 0)) {
+    return {
+      error: 'Błąd: Nie udało się ułożyć poprawnego rozkładu planszy. Spróbuj ponownie.',
+      items: null,
+    };
+  }
+
+  const poolByWeight = {
+    1: itemsByWeight[1].slice(0, required1),
+    2: itemsByWeight[2].slice(0, required2),
+    3: itemsByWeight[3].slice(0, required3),
+  };
+  const cursors = { 1: 0, 2: 0, 3: 0 };
+
+  const finalItems = [];
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    for (let c = 0; c < BOARD_SIZE; c++) {
+      const w = weightGrid[r][c];
+      finalItems.push(poolByWeight[w][cursors[w]++]);
+    }
+  }
+
+  return { error: null, items: finalItems };
+};
 
 export function calculateWinIndices(completedSet, size = BOARD_SIZE) {
   const winIndices = new Set();
